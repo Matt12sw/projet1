@@ -1,0 +1,523 @@
+{
+  "name": "WF02 — Agent Recherche",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "28004fff-9aa7-1599-11db-5e380ca69455",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        400
+      ],
+      "notes": "Appele par l'orchestrateur.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF00 — Config & Variables"
+        },
+        "options": {}
+      },
+      "id": "21f81158-604f-0c4b-9d86-a82308819ff7",
+      "name": "Charger Config",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        400
+      ],
+      "notes": "Recupere mots-cles, localisations, sources actives, limites.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://entreprise.francetravail.fr/connexion/oauth2/access_token?realm=%2Fpartenaire",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "client_credentials"
+            },
+            {
+              "name": "client_id",
+              "value": "={{ $env.FT_CLIENT_ID }}"
+            },
+            {
+              "name": "client_secret",
+              "value": "={{ $env.FT_CLIENT_SECRET }}"
+            },
+            {
+              "name": "scope",
+              "value": "api_offresdemploiv2 o2dsoffre"
+            }
+          ]
+        },
+        "options": {
+          "retry": {
+            "retry": true,
+            "maxTries": 4
+          }
+        }
+      },
+      "id": "018455f5-ec56-5655-e5ae-1653e29c85e6",
+      "name": "France Travail — Auth",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        200
+      ],
+      "notes": "API OFFICIELLE France Travail (ex Pole emploi) — legale et gratuite. OAuth2 client_credentials. Secrets via $env.FT_CLIENT_ID / FT_CLIENT_SECRET. Inscription: francetravail.io.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.access_token }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "motsCles",
+              "value": "={{ $('Charger Config').item.json.config.recherche.mots_cles[0] }}"
+            },
+            {
+              "name": "typeContrat",
+              "value": "E2,FS"
+            },
+            {
+              "name": "departement",
+              "value": "75,77,78,91,92,93,94,95"
+            },
+            {
+              "name": "range",
+              "value": "0-49"
+            }
+          ]
+        },
+        "options": {
+          "retry": {
+            "retry": true,
+            "maxTries": 4
+          }
+        }
+      },
+      "id": "60c5011a-4674-cb3c-235e-f59c6609d1c1",
+      "name": "France Travail — Recherche",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        200
+      ],
+      "notes": "Recherche d'offres en alternance (typeContrat E2=Contrat d'alternance / FS). Departements IDF. Reessais automatiques (maxTries=4) en cas d'erreur reseau/429.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise le format France Travail vers le schema OSCAR commun\nconst out = [];\nfor (const it of ($input.first().json.resultats || [])) {\n  out.push({ json: {\n    source: 'France Travail',\n    ref_source: it.id,\n    entreprise: it.entreprise?.nom || 'Non indique',\n    intitule: it.intitule,\n    description: it.description || '',\n    localisation: it.lieuTravail?.libelle || '',\n    contrat: it.typeContratLibelle || 'Alternance',\n    date_publication: it.dateCreation || '',\n    salaire: it.salaire?.libelle || 'Non indique',\n    url_officielle: it.origineOffre?.urlOrigine || '',\n  }});\n}\nreturn out;"
+      },
+      "id": "64dc6eb0-1ada-6d5c-ca9a-48c3f9ca424c",
+      "name": "Normaliser FT",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        200
+      ],
+      "notes": "Mappe les champs France Travail vers le schema commun (voir data/excel-schema.md).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.adzuna.com/v1/api/jobs/fr/search/1?app_id={{ $env.ADZUNA_APP_ID }}&app_key={{ $env.ADZUNA_APP_KEY }}&what=alternance%20developpeur&where=Paris&results_per_page=50&content-type=application/json",
+        "options": {
+          "retry": {
+            "retry": true,
+            "maxTries": 4
+          }
+        }
+      },
+      "id": "eb3a461d-6f57-d8fa-2248-a9ca1a093769",
+      "name": "Adzuna — Recherche",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        380
+      ],
+      "notes": "API OFFICIELLE Adzuna (agregateur multi-sites, legal). Cles gratuites via developer.adzuna.com. Secrets via $env.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const it of ($input.first().json.results || [])) {\n  out.push({ json: {\n    source: 'Adzuna', ref_source: String(it.id),\n    entreprise: it.company?.display_name || 'Non indique',\n    intitule: it.title, description: it.description || '',\n    localisation: it.location?.display_name || '',\n    contrat: it.contract_type || 'Alternance',\n    date_publication: it.created || '',\n    salaire: (it.salary_min? `${it.salary_min}-${it.salary_max} EUR` : 'Non indique'),\n    url_officielle: it.redirect_url || '' }});\n}\nreturn out;"
+      },
+      "id": "5344262c-b0bb-cf1d-ae71-8edfd266d114",
+      "name": "Normaliser Adzuna",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        380
+      ],
+      "notes": "Mappe Adzuna -> schema commun.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://jsearch.p.rapidapi.com/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Key",
+              "value": "={{ $env.RAPIDAPI_KEY }}"
+            },
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "jsearch.p.rapidapi.com"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "alternance developpeur full stack Paris"
+            },
+            {
+              "name": "page",
+              "value": "1"
+            },
+            {
+              "name": "num_pages",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "retry": {
+            "retry": true,
+            "maxTries": 4
+          }
+        }
+      },
+      "id": "9af36e7d-b400-e781-873d-98a1a7c95ae4",
+      "name": "JSearch — Recherche",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        560
+      ],
+      "notes": "JSearch (RapidAPI) agrege Google for Jobs, LinkedIn, Indeed... via une API tierce autorisee. Alternative LEGALE au scraping direct de LinkedIn/Indeed. Secret via $env.RAPIDAPI_KEY.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const it of ($input.first().json.data || [])) {\n  out.push({ json: {\n    source: 'JSearch/'+(it.job_publisher||''), ref_source: it.job_id,\n    entreprise: it.employer_name || 'Non indique',\n    intitule: it.job_title, description: it.job_description || '',\n    localisation: [it.job_city, it.job_country].filter(Boolean).join(', '),\n    contrat: it.job_employment_type || 'Alternance',\n    date_publication: it.job_posted_at_datetime_utc || '',\n    salaire: (it.job_min_salary? `${it.job_min_salary}-${it.job_max_salary}` : 'Non indique'),\n    url_officielle: it.job_apply_link || it.job_google_link || '' }});\n}\nreturn out;"
+      },
+      "id": "30f97b3a-e73b-bef9-9b48-6b1c7e21da26",
+      "name": "Normaliser JSearch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        560
+      ],
+      "notes": "Mappe JSearch -> schema commun.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 3
+      },
+      "id": "1151e1c5-b84f-cccb-196a-17d2845841ae",
+      "name": "Fusionner sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1300,
+        380
+      ],
+      "notes": "Regroupe toutes les offres normalisees des sources actives.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cree un ID stable base sur entreprise+intitule+source pour la deduplication\nconst crypto = require('crypto');\nreturn $input.all().map(i => {\n  const key = ((i.json.entreprise||'')+'|'+(i.json.intitule||'')+'|'+(i.json.url_officielle||'')).toLowerCase();\n  i.json.hash = crypto.createHash('sha1').update(key).digest('hex');\n  i.json.statut = 'Offre trouvee';\n  i.json.horodatage = new Date().toISOString();\n  return i;\n});"
+      },
+      "id": "56d5d813-c6f0-0400-76c4-eb751fd13572",
+      "name": "ID unique + hash",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        380
+      ],
+      "notes": "Genere le hash de deduplication et initialise le statut 'Offre trouvee' + horodatage.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OSCAR_DB_API || 'http://localhost:5678/webhook/oscar-upsert' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ { offres: $input.all().map(i=>i.json) } }}",
+        "options": {
+          "retry": {
+            "retry": true,
+            "maxTries": 3
+          }
+        }
+      },
+      "id": "8fec3192-f1f2-38f8-856a-2db241907653",
+      "name": "Dedup (Postgres upsert)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1700,
+        380
+      ],
+      "notes": "Insere les offres dans la table Postgres 'offres' avec ON CONFLICT(hash) DO NOTHING (anti-doublon). Remplacer par un noeud Postgres natif si prefere. Voir docs/04-data-model.md pour le schema SQL.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {},
+      "id": "dbbc6a35-7fc5-bdf1-0e36-1e8d4f78c560",
+      "name": "Offres nouvelles -> sortie",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1900,
+        380
+      ],
+      "notes": "Renvoie uniquement les offres reellement nouvelles a l'orchestrateur.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF02 — Agent Recherche\nInterroge **UNIQUEMENT des sources legales** (APIs officielles / agregateurs autorises) :\n- **France Travail** (API officielle FR)\n- **Adzuna** (API officielle)\n- **JSearch / RapidAPI** (agrege Google Jobs, LinkedIn, Indeed legalement)\n- **Google Jobs / SerpApi** (a ajouter sur le meme modele)\n\nLinkedIn/Indeed/WTTJ/Hellowork/Apec/JobTeaser **en scraping direct = interdit par leurs CGU** => desactives par defaut (config.sources) et traites en *human-in-the-loop*. Voir docs/07.\n\nSortie : offres normalisees + hash de dedup, statut initial 'Offre trouvee'.",
+        "height": 260,
+        "width": 700,
+        "color": 3
+      },
+      "id": "166da953-d12e-fc69-95e0-cf6235f711b0",
+      "name": "Doc WF02",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Anti-doublon\nHash SHA1 sur (entreprise|intitule|url).\nUpsert Postgres `ON CONFLICT DO NOTHING`.\nUne offre deja vue n'est jamais re-traitee.",
+        "height": 200,
+        "width": 380,
+        "color": 5
+      },
+      "id": "b2acf44c-3268-590e-e55c-0ea9f754d0b6",
+      "name": "Note dedup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Charger Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Charger Config": {
+      "main": [
+        [
+          {
+            "node": "France Travail — Auth",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Adzuna — Recherche",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "JSearch — Recherche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "France Travail — Auth": {
+      "main": [
+        [
+          {
+            "node": "France Travail — Recherche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "France Travail — Recherche": {
+      "main": [
+        [
+          {
+            "node": "Normaliser FT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adzuna — Recherche": {
+      "main": [
+        [
+          {
+            "node": "Normaliser Adzuna",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "JSearch — Recherche": {
+      "main": [
+        [
+          {
+            "node": "Normaliser JSearch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normaliser FT": {
+      "main": [
+        [
+          {
+            "node": "Fusionner sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normaliser Adzuna": {
+      "main": [
+        [
+          {
+            "node": "Fusionner sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Normaliser JSearch": {
+      "main": [
+        [
+          {
+            "node": "Fusionner sources",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Fusionner sources": {
+      "main": [
+        [
+          {
+            "node": "ID unique + hash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ID unique + hash": {
+      "main": [
+        [
+          {
+            "node": "Dedup (Postgres upsert)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedup (Postgres upsert)": {
+      "main": [
+        [
+          {
+            "node": "Offres nouvelles -> sortie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

@@ -1,0 +1,259 @@
+{
+  "name": "WF04 — Agent Analyse CV",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "8b60b9f5-94a9-0e2e-8759-f9bd8ccd8c43",
+      "name": "Manual Trigger (1x)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        300
+      ],
+      "notes": "A lancer UNE FOIS (ou quand le CV change). Extrait le profil structure et le stocke.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.OSCAR_CV_FILE_ID }}"
+        },
+        "options": {
+          "binaryPropertyName": "cv"
+        }
+      },
+      "id": "003bc658-8dfb-3ba9-cd38-543759b5326b",
+      "name": "Lire CV (Google Drive)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        420,
+        300
+      ],
+      "notes": "Telecharge le PDF du CV depuis Drive (ID dans $env.OSCAR_CV_FILE_ID).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "cv",
+        "options": {}
+      },
+      "id": "8b013d35-f495-d9f6-4d61-26382317baa0",
+      "name": "Extraire texte PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        640,
+        300
+      ],
+      "notes": "Extrait le texte brut du CV pour l'IA.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.text }}",
+        "options": {
+          "systemMessage": "={{ $vars.PROMPT_ANALYSE_CV }}"
+        },
+        "hasOutputParser": true
+      },
+      "id": "e93f0858-c5bb-f413-5cfe-b843645196da",
+      "name": "Agent Analyse CV",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        880,
+        300
+      ],
+      "notes": "Agent IA. Prompt = PROMPT_ANALYSE_CV (voir prompts/04_agent_analyse_cv.md). Renvoie un JSON structure : competences, langages, frameworks, experiences, projets, points forts.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "model": "={{ $vars.LLM_MODEL || 'gpt-4o-mini' }}",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "ddc78f11-fc65-fcec-6124-1faf2804f7a2",
+      "name": "LLM (CV)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        820,
+        520
+      ],
+      "notes": "Modele de langage. Credential: 'OpenAI OSCAR' (ou remplacer par Anthropic/Ollama). Le modele est pilote par la variable d'env LLM_MODEL.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "oscar-agent-cv",
+        "contextWindowLength": 15
+      },
+      "id": "73555d8a-6391-c60b-e59d-e3dbea8ae5a0",
+      "name": "Memoire CV",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        520
+      ],
+      "notes": "Memoire propre a l'agent (Postgres). Cle de session = oscar-agent-cv. Chaque agent a ainsi sa memoire isolee et persistante (survit au redemarrage).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"langages\": [\"Python\", \"JavaScript\", \"Java\"], \"frameworks\": [\"React\", \"Vue.js\", \"Node.js\"], \"outils\": [\"Docker\", \"Git\", \"n8n\"], \"bases_de_donnees\": [\"MySQL\", \"PostgreSQL\", \"MongoDB\"], \"cloud\": [], \"soft_skills\": [\"Autonomie\", \"Travail en equipe\"], \"experiences\": [{\"entreprise\": \"Orange\", \"poste\": \"Stage\", \"techs\": [\"n8n\", \"Perl\"]}], \"projets\": [{\"nom\": \"Jeu multijoueur\", \"techs\": [\"Node.js\", \"REST API\"]}], \"niveau_etudes\": \"Bac+3 (Bachelor EFREI)\", \"resume\": \"\"}"
+      },
+      "id": "ff97f03d-d93b-f5f1-8475-6ac4bd48e37f",
+      "name": "Schema profil",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1180,
+        520
+      ],
+      "notes": "Force la sortie de l'IA au format JSON exploitable.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OSCAR_DB_API || 'http://localhost:5678/webhook/oscar-profile' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ { profil_cv: $json.output } }}",
+        "options": {}
+      },
+      "id": "8a1e18a6-8d0a-7cbd-defa-6d31503c7154",
+      "name": "Stocker profil",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        300
+      ],
+      "notes": "Enregistre le profil structure (reutilise par l'agent Scoring et Lettre).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF04 — Agent Analyse CV\nS'execute **une fois** (ou a chaque changement de CV).\nExtrait competences, langages, frameworks, outils, experiences, projets, points forts -> JSON stocke en base.\n\nCe profil sert de reference au **scoring de compatibilite** (WF05) et a la **lettre** (WF06).",
+        "height": 200,
+        "width": 640,
+        "color": 3
+      },
+      "id": "22ad1182-eccd-e734-9e53-c4b466ac194e",
+      "name": "Doc WF04",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger (1x)": {
+      "main": [
+        [
+          {
+            "node": "Lire CV (Google Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire CV (Google Drive)": {
+      "main": [
+        [
+          {
+            "node": "Extraire texte PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire texte PDF": {
+      "main": [
+        [
+          {
+            "node": "Agent Analyse CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Analyse CV": {
+      "main": [
+        [
+          {
+            "node": "Stocker profil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM (CV)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent Analyse CV",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoire CV": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agent Analyse CV",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schema profil": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Agent Analyse CV",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

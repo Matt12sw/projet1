@@ -1,0 +1,316 @@
+{
+  "name": "WF05 — Agent Analyse Offre & Scoring",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "28004fff-9aa7-1599-11db-5e380ca69455",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        300
+      ],
+      "notes": "Appele par l'orchestrateur.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.OSCAR_DB_API_READ_PROFILE || 'http://localhost:5678/webhook/oscar-profile-get' }}",
+        "options": {}
+      },
+      "id": "af4a4d65-070c-32bd-2b3e-fb31207818b6",
+      "name": "Charger profil CV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        380,
+        300
+      ],
+      "notes": "Recupere le profil structure produit par WF04.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.OSCAR_DB_API_READ || 'http://localhost:5678/webhook/oscar-list') + '?statut=A%20analyser' }}",
+        "options": {}
+      },
+      "id": "9a268609-2c39-58af-739f-45602a0d51e2",
+      "name": "Lire offres 'A analyser'",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        300
+      ],
+      "notes": "Charge les offres a scorer.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "c9c6a4cb-d08a-c153-efcb-1830ab38a247",
+      "name": "Boucle par offre",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        780,
+        300
+      ],
+      "notes": "Traite chaque offre individuellement (memoire IA par offre).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Profil candidat:\n{{ JSON.stringify($('Charger profil CV').item.json) }}\n\nOffre:\n{{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "={{ $vars.PROMPT_SCORING }}"
+        },
+        "hasOutputParser": true
+      },
+      "id": "b9ad0fd2-8f47-c50f-07c0-c81226db8235",
+      "name": "Agent Scoring",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1000,
+        300
+      ],
+      "notes": "Agent IA de scoring. Extrait technologies/frameworks/cloud/outils/missions/profil/salaire/avantages, produit un score /100 + explication + competences manquantes/fortes. Prompt = PROMPT_SCORING.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "model": "={{ $vars.LLM_MODEL || 'gpt-4o-mini' }}",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "9036f0db-df3f-305e-68be-7911c11959d9",
+      "name": "LLM (Scoring)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        940,
+        520
+      ],
+      "notes": "Modele de langage. Credential: 'OpenAI OSCAR' (ou remplacer par Anthropic/Ollama). Le modele est pilote par la variable d'env LLM_MODEL.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=oscar-score-{{ $json.hash }}",
+        "contextWindowLength": 15
+      },
+      "id": "f5ca29d2-998e-bbd6-2cab-add281a3266b",
+      "name": "Memoire Scoring",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        520
+      ],
+      "notes": "Memoire propre a l'agent (Postgres). Cle de session = =oscar-score-{{ $json.hash }}. Chaque agent a ainsi sa memoire isolee et persistante (survit au redemarrage).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"technologies\": [], \"frameworks\": [], \"langages\": [], \"outils\": [], \"cloud\": [], \"bases_de_donnees\": [], \"soft_skills\": [], \"missions\": [], \"profil_recherche\": \"\", \"niveau_demande\": \"\", \"diplome_demande\": \"\", \"experience_demandee\": \"\", \"salaire\": \"\", \"teletravail\": \"\", \"avantages\": [], \"score\": 0, \"explication\": \"\", \"competences_fortes\": [], \"competences_manquantes\": []}"
+      },
+      "id": "cf55144b-35ae-5291-ef63-ad6b95fcdaa9",
+      "name": "Schema scoring",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1300,
+        520
+      ],
+      "notes": "Force la sortie JSON structuree.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = 70; // seuil, cf config.recherche.score_min_candidature\nreturn $input.all().map(i => {\n  const o = i.json.output || i.json;\n  i.json = Object.assign({}, i.json, o);\n  i.json.statut = (o.score >= cfg) ? 'Compatible' : 'Incompatible';\n  i.json.horodatage = new Date().toISOString();\n  return i;\n});"
+      },
+      "id": "650adf83-ce70-8be4-3f6c-5b0466e18829",
+      "name": "Statut Compatible/Incompatible",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        120
+      ],
+      "notes": "Statut 'Compatible' si score >= seuil, sinon 'Incompatible'. Horodate.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OSCAR_DB_API || 'http://localhost:5678/webhook/oscar-upsert' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ { offres: $input.all().map(i=>i.json) } }}",
+        "options": {}
+      },
+      "id": "f14defb4-3a49-6d53-4382-168807a0f28c",
+      "name": "MAJ Postgres",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        120
+      ],
+      "notes": "Enregistre score, analyse et nouveau statut.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF05 — Agent Analyse Offre & Scoring\nPour chaque offre 'A analyser' :\n1. extrait technologies, frameworks, cloud, outils, missions, profil, salaire, avantages ;\n2. calcule un **score /100** vs le profil CV ;\n3. donne explication + competences fortes / manquantes.\n\nStatut : `A analyser` -> `Compatible` (>= seuil) / `Incompatible`.\nMemoire IA **par offre** (cle = hash).",
+        "height": 210,
+        "width": 700,
+        "color": 3
+      },
+      "id": "47a180cd-e4c2-4bb5-e259-bc0ec5863db5",
+      "name": "Doc WF05",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Charger profil CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Charger profil CV": {
+      "main": [
+        [
+          {
+            "node": "Lire offres 'A analyser'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire offres 'A analyser'": {
+      "main": [
+        [
+          {
+            "node": "Boucle par offre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Boucle par offre": {
+      "main": [
+        [
+          {
+            "node": "Agent Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Scoring": {
+      "main": [
+        [
+          {
+            "node": "Statut Compatible/Incompatible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Statut Compatible/Incompatible": {
+      "main": [
+        [
+          {
+            "node": "MAJ Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MAJ Postgres": {
+      "main": [
+        [
+          {
+            "node": "Boucle par offre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM (Scoring)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent Scoring",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoire Scoring": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agent Scoring",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schema scoring": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Agent Scoring",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

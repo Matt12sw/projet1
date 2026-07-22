@@ -1,0 +1,400 @@
+{
+  "name": "WF01 — Orchestrateur",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "a6509aeb-fa26-e46d-f61d-029bfaa9df93",
+      "name": "CRON — Cycle recherche (horaire)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        240
+      ],
+      "notes": "Declencheur principal. Se relance tout seul apres redemarrage de n8n. Frequence pilotee ici (par defaut toutes les heures).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF00 — Config & Variables"
+        },
+        "options": {}
+      },
+      "id": "21f81158-604f-0c4b-9d86-a82308819ff7",
+      "name": "Charger Config",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        240
+      ],
+      "notes": "Recupere l'objet config depuis WF00 (variables centralisees).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF02 — Agent Recherche"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b97f40db-33e3-e648-f9ea-1f9cc819c1bd",
+      "name": "-> Agent Recherche",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        240
+      ],
+      "notes": "Appelle le sous-workflow WF02 — Agent Recherche et attend sa fin avant de continuer.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF03 — Agent Qualification"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "a467bfe1-cc54-778f-baef-319c0abd087e",
+      "name": "-> Agent Qualification",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        240
+      ],
+      "notes": "Appelle le sous-workflow WF03 — Agent Qualification et attend sa fin avant de continuer.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF05 — Agent Analyse Offre & Scoring"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c6f58ef8-a81a-9064-0170-8a7a7fd457c7",
+      "name": "-> Agent Analyse & Scoring",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        240
+      ],
+      "notes": "Appelle le sous-workflow WF05 — Agent Analyse Offre & Scoring et attend sa fin avant de continuer.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF06 — Agent Lettre de motivation"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b764a80d-3bc8-f79f-fcd4-27a61f95cd16",
+      "name": "-> Agent Lettre",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        240
+      ],
+      "notes": "Appelle le sous-workflow WF06 — Agent Lettre de motivation et attend sa fin avant de continuer.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF07 — Agent Candidature"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "1938e836-eaed-db90-3eca-72633953e829",
+      "name": "-> Agent Candidature",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        240
+      ],
+      "notes": "Appelle le sous-workflow WF07 — Agent Candidature et attend sa fin avant de continuer.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF08 — Agent Excel / Sheets"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "40f7234d-9885-3ba4-3b96-bdf851e78918",
+      "name": "-> Agent Excel",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1780,
+        240
+      ],
+      "notes": "Appelle le sous-workflow WF08 — Agent Excel / Sheets et attend sa fin avant de continuer.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF11 — Agent Dashboard"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "a2e968b1-622e-82e1-36c4-5e7a46ea55c1",
+      "name": "-> Agent Dashboard",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        240
+      ],
+      "notes": "Appelle le sous-workflow WF11 — Agent Dashboard et attend sa fin avant de continuer.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "0e3663c3-ee40-9873-1bf4-fefeaf9ed560",
+      "name": "CRON — Suivi & Relance (2x/jour)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        560
+      ],
+      "notes": "Cycle de suivi des reponses et des relances, 2 fois par jour.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF09 — Agent Mail & Suivi"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "0280ad34-5680-4526-5a94-d42a25fb77ae",
+      "name": "-> Agent Mail & Suivi",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        560
+      ],
+      "notes": "Lit la boite mail, classe les reponses, met a jour les statuts.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF10 — Agent Relance"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "5161cfed-9e78-4ffa-accf-2a37af5f085b",
+      "name": "-> Agent Relance",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        560
+      ],
+      "notes": "Genere et (apres validation) envoie les relances aux candidatures sans reponse.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF01 — Orchestrateur\nChef d'orchestre du systeme. Deux boucles :\n\n1. **Cycle recherche** (horaire) : Recherche -> Qualification -> Scoring -> Lettre -> Candidature -> Excel -> Dashboard.\n2. **Cycle suivi** (2x/jour) : Mail & Suivi -> Relance.\n\n**Reprise apres incident** : `saveExecutionProgress` + declencheurs CRON => le systeme repart seul apres un redemarrage de n8n.\n\n**Erreurs** : `errorWorkflow = WF99` capte toute exception non geree.",
+        "height": 190,
+        "width": 700,
+        "color": 4
+      },
+      "id": "4b8df4bb-30de-9b42-4626-8ac728678f73",
+      "name": "Doc WF01",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        20
+      ]
+    }
+  ],
+  "connections": {
+    "Charger Config": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Recherche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "-> Agent Recherche": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "-> Agent Qualification": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Analyse & Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "-> Agent Analyse & Scoring": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Lettre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "-> Agent Lettre": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Candidature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "-> Agent Candidature": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Excel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "-> Agent Excel": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRON — Suivi & Relance (2x/jour)": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Mail & Suivi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "-> Agent Mail & Suivi": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

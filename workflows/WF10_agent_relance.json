@@ -1,0 +1,287 @@
+{
+  "name": "WF10 — Agent Relance",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "28004fff-9aa7-1599-11db-5e380ca69455",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        300
+      ],
+      "notes": "Appele par l'orchestrateur (cycle suivi).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF00 — Config & Variables"
+        },
+        "options": {}
+      },
+      "id": "21f81158-604f-0c4b-9d86-a82308819ff7",
+      "name": "Charger Config",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        380,
+        300
+      ],
+      "notes": "Recupere delai_relance_jours.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.OSCAR_DB_API_READ || 'http://localhost:5678/webhook/oscar-list') + '?statut=Candidature%20envoyee&sans_reponse_depuis=' + $json.config.limites.delai_relance_jours }}",
+        "options": {}
+      },
+      "id": "5b222ca9-a3b0-2d06-271f-ee4f00ebadd3",
+      "name": "Candidatures sans reponse > N j",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        600,
+        300
+      ],
+      "notes": "Selectionne les candidatures envoyees, sans reponse depuis > delai_relance_jours.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Candidature: {{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "={{ $vars.PROMPT_RELANCE }}"
+        }
+      },
+      "id": "087e6b3b-ae92-ad19-05d4-38074bcaa20a",
+      "name": "Agent Relance (redaction)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        820,
+        300
+      ],
+      "notes": "IA qui redige un mail de relance courtois et personnalise. Prompt = PROMPT_RELANCE.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "model": "={{ $vars.LLM_MODEL || 'gpt-4o-mini' }}",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "041aabbd-da07-abea-3a5d-7a80b9090292",
+      "name": "LLM (Relance)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        760,
+        520
+      ],
+      "notes": "Modele de langage. Credential: 'OpenAI OSCAR' (ou remplacer par Anthropic/Ollama). Le modele est pilote par la variable d'env LLM_MODEL.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=oscar-relance-{{ $json.hash }}",
+        "contextWindowLength": 15
+      },
+      "id": "3a58c9d4-1695-d1d0-86fe-44b3ce620137",
+      "name": "Memoire Relance",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1,
+      "position": [
+        940,
+        520
+      ],
+      "notes": "Memoire propre a l'agent (Postgres). Cle de session = =oscar-relance-{{ $json.hash }}. Chaque agent a ainsi sa memoire isolee et persistante (survit au redemarrage).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "id": "28eb0d8d-5468-3f86-f020-edbfd68eb078",
+      "name": "PAUSE — validation relance",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        300
+      ],
+      "notes": "HUMAN-IN-THE-LOOP (recommande) : Mattis valide/edite avant envoi. Peut etre rendu auto via variable.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.email || $json.email_recruteur }}",
+        "subject": "=Relance candidature alternance — {{ $json.intitule }}",
+        "message": "={{ $json.output }}",
+        "options": {}
+      },
+      "id": "bf0cf5ba-a2a4-2147-8019-c7ed5179f2c6",
+      "name": "Envoyer relance",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1260,
+        300
+      ],
+      "notes": "Envoie la relance depuis la boite mail de Mattis (Credential Gmail).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OSCAR_DB_API || 'http://localhost:5678/webhook/oscar-upsert' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ { offres: [ Object.assign($json, { derniere_relance: new Date().toISOString(), horodatage: new Date().toISOString() }) ] } }}",
+        "options": {}
+      },
+      "id": "fe1b7356-5c85-c7e3-b321-f346905b2dbd",
+      "name": "Horodater relance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        300
+      ],
+      "notes": "Enregistre la date de relance (evite les relances multiples).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF10 — Agent Relance\nDetecte les candidatures **sans reponse depuis N jours** (config) et redige une relance courtoise.\nValidation humaine recommandee avant envoi (Wait). Chaque relance est horodatee pour eviter le spam.",
+        "height": 180,
+        "width": 700,
+        "color": 3
+      },
+      "id": "19e79889-4a1c-8527-5898-03e90d17c07a",
+      "name": "Doc WF10",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Charger Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Charger Config": {
+      "main": [
+        [
+          {
+            "node": "Candidatures sans reponse > N j",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Candidatures sans reponse > N j": {
+      "main": [
+        [
+          {
+            "node": "Agent Relance (redaction)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Relance (redaction)": {
+      "main": [
+        [
+          {
+            "node": "PAUSE — validation relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PAUSE — validation relance": {
+      "main": [
+        [
+          {
+            "node": "Envoyer relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer relance": {
+      "main": [
+        [
+          {
+            "node": "Horodater relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM (Relance)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent Relance (redaction)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoire Relance": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agent Relance (redaction)",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

@@ -1,0 +1,194 @@
+{
+  "name": "WF99 — Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "561cdd56-bc4c-50b6-9616-3e35353d6be0",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "notes": "Declenche automatiquement quand un autre workflow (errorWorkflow=WF99) leve une erreur.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2
+          },
+          "combinator": "or",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.execution?.error?.message || '' }}",
+              "rightValue": "429",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "leftValue": "={{ $json.execution?.error?.message || '' }}",
+              "rightValue": "captcha",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "leftValue": "={{ $json.execution?.error?.message || '' }}",
+              "rightValue": "403",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ]
+        }
+      },
+      "id": "01061cb1-f16c-00b5-b700-34f8e565070c",
+      "name": "Blocage / rate-limit ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        300
+      ],
+      "notes": "Distingue un blocage/anti-bot (429/403/CAPTCHA) d'une erreur classique. Strategie: attendre & changer de strategie.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "amount": 5,
+        "unit": "minutes"
+      },
+      "id": "f2b9ed3f-b750-958a-bf56-162d12b84d25",
+      "name": "Backoff (attendre)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        200
+      ],
+      "notes": "En cas de blocage : on ATTEND (backoff) avant reprise, plutot que d'insister (respect anti-bot / CGU).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OSCAR_DB_API || 'http://localhost:5678/webhook/oscar-log' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ { log: { wf: $json.workflow?.name, node: $json.execution?.lastNodeExecuted, message: $json.execution?.error?.message, time: new Date().toISOString() } } }}",
+        "options": {}
+      },
+      "id": "36cb8755-3a39-eb90-0fda-8737278b3024",
+      "name": "Journaliser l'erreur (DB)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        400
+      ],
+      "notes": "Trace toutes les erreurs pour analyse (table 'logs').",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $env.OSCAR_NOTIF_EMAIL || 'mattis.daquin@efrei.net' }}",
+        "subject": "=[OSCAR] Erreur workflow: {{ $json.workflow?.name }}",
+        "message": "=Noeud: {{ $json.execution?.lastNodeExecuted }}\nErreur: {{ $json.execution?.error?.message }}\nHeure: {{ new Date().toISOString() }}",
+        "options": {}
+      },
+      "id": "a3619871-4258-ab15-9a38-13adf4dcb9b2",
+      "name": "Alerte email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        900,
+        400
+      ],
+      "notes": "Previent Mattis uniquement si intervention necessaire (erreur non auto-resolue).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF99 — Error Handler (global)\nDeclare dans chaque workflow via `settings.errorWorkflow`.\n\n**Strategie OSCAR** :\n- Blocage anti-bot (429/403/CAPTCHA) -> **attendre (backoff)** puis reprise auto.\n- Autre erreur -> **journaliser** + **alerte email**.\n\nCombine a `saveExecutionProgress` + CRON => reprise automatique apres incident/redemarrage.",
+        "height": 220,
+        "width": 640,
+        "color": 2
+      },
+      "id": "7b1718d6-078c-77ae-92fc-51c7c190fece",
+      "name": "Doc WF99",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Blocage / rate-limit ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocage / rate-limit ?": {
+      "main": [
+        [
+          {
+            "node": "Backoff (attendre)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Journaliser l'erreur (DB)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Journaliser l'erreur (DB)": {
+      "main": [
+        [
+          {
+            "node": "Alerte email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

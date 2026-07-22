@@ -1,0 +1,191 @@
+{
+  "name": "WF08 — Agent Excel / Sheets",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "28004fff-9aa7-1599-11db-5e380ca69455",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        300
+      ],
+      "notes": "Appele par l'orchestrateur (ou par tout agent apres MAJ).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF00 — Config & Variables"
+        },
+        "options": {}
+      },
+      "id": "21f81158-604f-0c4b-9d86-a82308819ff7",
+      "name": "Charger Config",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        380,
+        300
+      ],
+      "notes": "Recupere l'ID du Google Sheet et les noms d'onglets.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.OSCAR_DB_API_READ || 'http://localhost:5678/webhook/oscar-list' }}",
+        "options": {}
+      },
+      "id": "e4153950-180c-e8c9-43f0-8398615ac529",
+      "name": "Lire toutes les offres (DB)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        300
+      ],
+      "notes": "Source de verite = Postgres. Le Sheet est un miroir lisible.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.OSCAR_SHEET_ID }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Offres"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "ID"
+          ]
+        },
+        "options": {}
+      },
+      "id": "cf552560-2d08-25fe-e5f3-e3d85332117d",
+      "name": "Upsert onglet 'Offres'",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        800,
+        220
+      ],
+      "notes": "Ecrit/MAJ chaque offre dans l'onglet 'Offres' (18 colonnes). Cle = ID unique => pas de doublon de ligne. Horodate.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.OSCAR_SHEET_ID }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Suivi candidatures"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "ID"
+          ]
+        },
+        "options": {}
+      },
+      "id": "d7a31348-7363-bf4b-bcd1-b4b773005c24",
+      "name": "Upsert onglet 'Suivi candidatures'",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        800,
+        400
+      ],
+      "notes": "MAJ de l'onglet suivi (statut, dates, recruteur, actions). Cle = ID unique.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF08 — Agent Excel / Sheets\nMiroir Google Sheets du fichier OSCAR (3 onglets : Offres / Suivi candidatures / Statistiques).\n\n**appendOrUpdate** sur la cle `ID` => **cree ou met a jour** la ligne, jamais de doublon. Chaque ecriture est horodatee.\n\n> Pour un fichier .xlsx pur (OneDrive), remplacer par le noeud *Microsoft Excel 365*. Voir docs/04.",
+        "height": 200,
+        "width": 700,
+        "color": 3
+      },
+      "id": "928ed281-565c-2800-d032-649496694ed8",
+      "name": "Doc WF08",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Charger Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Charger Config": {
+      "main": [
+        [
+          {
+            "node": "Lire toutes les offres (DB)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire toutes les offres (DB)": {
+      "main": [
+        [
+          {
+            "node": "Upsert onglet 'Offres'",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Upsert onglet 'Suivi candidatures'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

@@ -1,0 +1,261 @@
+{
+  "name": "WF09 — Agent Mail & Suivi",
+  "nodes": [
+    {
+      "parameters": {
+        "format": "simple",
+        "options": {
+          "customEmailConfig": "[\"UNSEEN\"]"
+        }
+      },
+      "id": "bfb66423-f6df-8e9e-5571-545967e43eef",
+      "name": "IMAP — Nouveaux mails",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ],
+      "notes": "Surveille la boite mail (IMAP). Credential 'Email OSCAR'. Declenche a chaque nouveau message.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=De: {{ $json.from }}\nObjet: {{ $json.subject }}\nCorps:\n{{ $json.text }}",
+        "options": {
+          "systemMessage": "={{ $vars.PROMPT_SUIVI }}"
+        },
+        "hasOutputParser": true
+      },
+      "id": "7be1a458-a937-3b5f-bd34-3e2492fb0197",
+      "name": "Agent Classification reponse",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        440,
+        300
+      ],
+      "notes": "IA qui classe le mail : refus / convocation entretien / test technique / entretien RH / entretien technique / autre. Identifie l'entreprise concernee. Prompt = PROMPT_SUIVI.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "model": "={{ $vars.LLM_MODEL || 'gpt-4o-mini' }}",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "6d1d6d9c-5dfd-2dfc-0080-8f3403d7e779",
+      "name": "LLM (Suivi)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        380,
+        520
+      ],
+      "notes": "Modele de langage. Credential: 'OpenAI OSCAR' (ou remplacer par Anthropic/Ollama). Le modele est pilote par la variable d'env LLM_MODEL.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "oscar-agent-suivi",
+        "contextWindowLength": 15
+      },
+      "id": "45bffbff-d4cf-fa37-f927-082486915a9f",
+      "name": "Memoire Suivi",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1,
+      "position": [
+        560,
+        520
+      ],
+      "notes": "Memoire propre a l'agent (Postgres). Cle de session = oscar-agent-suivi. Chaque agent a ainsi sa memoire isolee et persistante (survit au redemarrage).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"entreprise\": \"\", \"offre_ref\": \"\", \"nouveau_statut\": \"Entretien RH\", \"recruteur\": \"\", \"email_recruteur\": \"\", \"resume\": \"\", \"action_requise\": \"\"}"
+      },
+      "id": "a7fdaa6d-0282-716f-bf63-6ac5b68c3c07",
+      "name": "Schema classification",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        740,
+        520
+      ],
+      "notes": "Sortie structuree.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.OSCAR_DB_API_READ || 'http://localhost:5678/webhook/oscar-list') + '?entreprise=' + encodeURIComponent($json.output.entreprise) }}",
+        "options": {}
+      },
+      "id": "c9e36bb9-ecf0-e6e2-e435-cf69cc40ec74",
+      "name": "Retrouver la candidature",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "notes": "Fait le lien entre le mail et la candidature existante (par entreprise/ref).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OSCAR_DB_API || 'http://localhost:5678/webhook/oscar-upsert' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ { offres: [ Object.assign($json, { statut: $('Agent Classification reponse').item.json.output.nouveau_statut, recruteur: $('Agent Classification reponse').item.json.output.recruteur, date_reponse: new Date().toISOString(), horodatage: new Date().toISOString() }) ] } }}",
+        "options": {}
+      },
+      "id": "8c4fa52e-823c-03e2-8597-2b2700a6551c",
+      "name": "MAJ statut + horodatage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "notes": "Met a jour le statut (Test technique / Entretien RH / Entretien technique / Refus...) et la date de reponse.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF08 — Agent Excel / Sheets"
+        },
+        "options": {}
+      },
+      "id": "40f7234d-9885-3ba4-3b96-bdf851e78918",
+      "name": "-> Agent Excel",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1080,
+        300
+      ],
+      "notes": "Repercute la MAJ dans le Google Sheet.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF09 — Agent Mail & Suivi\nSurveille la boite mail (IMAP) + (option) l'API LinkedIn/Indeed messagerie si disponible.\nL'IA classe chaque reponse et met a jour le statut :\n`Test technique` / `Entretien RH` / `Entretien technique` / `Refus` / `Refus apres entretien` / `Accepte`.\n\nTout est horodate et repercute dans le Sheet.",
+        "height": 200,
+        "width": 700,
+        "color": 3
+      },
+      "id": "2da11cca-b622-497d-a447-12f664a87dcf",
+      "name": "Doc WF09",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "IMAP — Nouveaux mails": {
+      "main": [
+        [
+          {
+            "node": "Agent Classification reponse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Classification reponse": {
+      "main": [
+        [
+          {
+            "node": "Retrouver la candidature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrouver la candidature": {
+      "main": [
+        [
+          {
+            "node": "MAJ statut + horodatage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MAJ statut + horodatage": {
+      "main": [
+        [
+          {
+            "node": "-> Agent Excel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM (Suivi)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent Classification reponse",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoire Suivi": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agent Classification reponse",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schema classification": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Agent Classification reponse",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

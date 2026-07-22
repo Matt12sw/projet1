@@ -1,0 +1,220 @@
+{
+  "name": "WF03 — Agent Qualification",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "28004fff-9aa7-1599-11db-5e380ca69455",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        300
+      ],
+      "notes": "Appele par l'orchestrateur.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WF00 — Config & Variables"
+        },
+        "options": {}
+      },
+      "id": "21f81158-604f-0c4b-9d86-a82308819ff7",
+      "name": "Charger Config",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        300
+      ],
+      "notes": "Recupere localisations, mots-cles, contrat cible.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.OSCAR_DB_API_READ || 'http://localhost:5678/webhook/oscar-list') + '?statut=Offre%20trouvee' }}",
+        "options": {
+          "retry": {
+            "retry": true,
+            "maxTries": 3
+          }
+        }
+      },
+      "id": "094903fb-41ad-2fcf-131f-0a9dfade0fae",
+      "name": "Lire offres 'Offre trouvee'",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        600,
+        300
+      ],
+      "notes": "Charge les offres au statut 'Offre trouvee' depuis Postgres.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.contrat }}",
+              "rightValue": "altern",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ]
+        }
+      },
+      "id": "908e53ab-e43d-b6f6-57e9-1cd95119e93c",
+      "name": "Filtres regles",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        300
+      ],
+      "notes": "Garde uniquement les contrats d'alternance. (Ajouter ici les filtres localisation IDF / teletravail selon config.)",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ecarte les offres expirees et les entreprises deja contactees (statut candidature envoyee)\n// La verification 'entreprise deja contactee' se fait cote SQL; ici on marque le statut.\nconst now = new Date();\nreturn $input.all().filter(i => {\n  const d = i.json.date_limite ? new Date(i.json.date_limite) : null;\n  return !(d && d < now); // retire les offres expirees\n}).map(i => { i.json.statut = 'A analyser'; i.json.horodatage = new Date().toISOString(); return i; });"
+      },
+      "id": "755db470-1f94-d9dd-30fd-b0c023187c3e",
+      "name": "Anti-doublon entreprise/offre expiree",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        300
+      ],
+      "notes": "Retire les offres expirees, passe le statut a 'A analyser' (horodate).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OSCAR_DB_API || 'http://localhost:5678/webhook/oscar-upsert' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ { offres: $input.all().map(i=>i.json) } }}",
+        "options": {
+          "retry": {
+            "retry": true,
+            "maxTries": 3
+          }
+        }
+      },
+      "id": "f0d701a1-c380-d453-db51-09c083fdf599",
+      "name": "MAJ statut Postgres",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        300
+      ],
+      "notes": "Met a jour le statut 'A analyser' + horodatage.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF03 — Agent Qualification\nFiltre **avant** l'appel IA (economie de tokens) :\n- contrat = alternance\n- localisation IDF / teletravail (config)\n- retire offres **expirees**\n- retire entreprises **deja contactees** / **doublons** (SQL)\n\nStatut : `Offre trouvee` -> `A analyser`.",
+        "height": 210,
+        "width": 640,
+        "color": 3
+      },
+      "id": "973c055d-7f5b-478c-dec0-80526713d4c0",
+      "name": "Doc WF03",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Charger Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Charger Config": {
+      "main": [
+        [
+          {
+            "node": "Lire offres 'Offre trouvee'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire offres 'Offre trouvee'": {
+      "main": [
+        [
+          {
+            "node": "Filtres regles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtres regles": {
+      "main": [
+        [
+          {
+            "node": "Anti-doublon entreprise/offre expiree",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anti-doublon entreprise/offre expiree": {
+      "main": [
+        [
+          {
+            "node": "MAJ statut Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

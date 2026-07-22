@@ -1,0 +1,24 @@
+# Secrets — NE JAMAIS committer
+.env
+*.env
+!.env.example
+credentials*.json
+*secret*
+*password*
+*.key
+*.pem
+
+# CV / données personnelles réelles
+data/profile.json
+data/cv.pdf
+*.xlsx
+!*.example.*
+
+# n8n
+.n8n/
+n8n-data/
+
+# Divers
+node_modules/
+.DS_Store
+*.log

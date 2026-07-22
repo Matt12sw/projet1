@@ -1,0 +1,278 @@
+{
+  "name": "WF07 — Agent Candidature",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "28004fff-9aa7-1599-11db-5e380ca69455",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        300
+      ],
+      "notes": "Appele par l'orchestrateur.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.OSCAR_DB_API_READ || 'http://localhost:5678/webhook/oscar-list') + '?statut=Lettre%20generee' }}",
+        "options": {}
+      },
+      "id": "3a6fa836-9cdd-de6e-66d0-e26bda772c47",
+      "name": "Lire offres 'Lettre generee'",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        380,
+        300
+      ],
+      "notes": "Charge les offres pretes a candidater.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i => { i.json.statut='En attente de candidature'; i.json.horodatage=new Date().toISOString(); return i; });"
+      },
+      "id": "79bac34b-31de-e3b5-1512-b3c28f531aaa",
+      "name": "Statut -> En attente de candidature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        300
+      ],
+      "notes": "Prepare le 'dossier de candidature' (CV + lettre) pour chaque offre.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $vars.AUTO_APPLY_ENABLED }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "f8e8024b-3e6f-1e31-53d8-a95c079296da",
+      "name": "Candidature API possible ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        300
+      ],
+      "notes": "Candidature 100%% auto DESACTIVEE par defaut (CGU + CAPTCHA). Si AUTO_APPLY_ENABLED=true ET une API officielle de candidature existe, on soumet ; sinon -> intervention manuelle.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url_candidature || $json.url_officielle }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "options": {
+          "retry": {
+            "retry": true,
+            "maxTries": 2
+          }
+        }
+      },
+      "id": "b72a7cf3-eb7d-f5db-bea0-8be47cbaa707",
+      "name": "Soumettre via API officielle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        200
+      ],
+      "notes": "Uniquement si une API de candidature LEGALE existe (ex: certains ATS). Joint CV + lettre + reponses. En cas de CAPTCHA/verif humaine -> bascule sur la branche manuelle.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $vars.NOTIF_EMAIL }}",
+        "subject": "=Candidature a finaliser : {{ $json.entreprise }} — {{ $json.intitule }}",
+        "message": "=Dossier pret (CV + lettre). Lien: {{ $json.url_candidature || $json.url_officielle }}\n\nRepondre a ce workflow via le lien de reprise apres avoir postule.",
+        "options": {}
+      },
+      "id": "719e80e0-f8a1-553c-2354-4a7bdd6b827b",
+      "name": "Mail 'A candidater manuellement'",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1000,
+        420
+      ],
+      "notes": "HUMAN-IN-THE-LOOP : previent Mattis avec le dossier pret. Conforme CGU (pas d'auto-remplissage force / pas de CAPTCHA contourne).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "id": "42e0b820-a81c-c0e5-1496-258900e473ad",
+      "name": "PAUSE — attente confirmation",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        420
+      ],
+      "notes": "Met en pause jusqu'a confirmation manuelle que la candidature a ete envoyee.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OSCAR_DB_API || 'http://localhost:5678/webhook/oscar-upsert' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ { offres: [ Object.assign($json, { statut: 'Candidature envoyee', date_candidature: new Date().toISOString(), horodatage: new Date().toISOString() }) ] } }}",
+        "options": {}
+      },
+      "id": "5fdd842c-56b4-50d7-9d3a-4bdaee82ca07",
+      "name": "Statut -> Candidature envoyee",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        300
+      ],
+      "notes": "Passe le statut a 'Candidature envoyee' + date, dans les 2 onglets (Offres + Suivi).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF07 — Agent Candidature (OPTIONNELLE)\n**Desactivee par defaut** (`AUTO_APPLY_ENABLED=false`).\n\n- Si une **API de candidature legale** existe : soumission automatique (CV + lettre + reponses).\n- Sinon (cas general) : **human-in-the-loop** — mail avec dossier pret + Wait. **En cas de CAPTCHA / verification humaine, on suspend et on attend Mattis** (jamais de contournement).\n\nStatut : `Lettre generee` -> `En attente de candidature` -> `Candidature envoyee`.",
+        "height": 220,
+        "width": 720,
+        "color": 6
+      },
+      "id": "d8d066f3-628e-6172-185c-38dd0bd73f05",
+      "name": "Doc WF07",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Lire offres 'Lettre generee'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire offres 'Lettre generee'": {
+      "main": [
+        [
+          {
+            "node": "Statut -> En attente de candidature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Statut -> En attente de candidature": {
+      "main": [
+        [
+          {
+            "node": "Candidature API possible ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Candidature API possible ?": {
+      "main": [
+        [
+          {
+            "node": "Soumettre via API officielle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mail 'A candidater manuellement'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mail 'A candidater manuellement'": {
+      "main": [
+        [
+          {
+            "node": "PAUSE — attente confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PAUSE — attente confirmation": {
+      "main": [
+        [
+          {
+            "node": "Statut -> Candidature envoyee",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Soumettre via API officielle": {
+      "main": [
+        [
+          {
+            "node": "Statut -> Candidature envoyee",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

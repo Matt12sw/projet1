@@ -1,0 +1,28 @@
+{
+  "_comment": "Profil de reference extrait du CV de Mattis DAQUIN. Genere par WF04 (Agent Analyse CV) et stocke en base. Aucune donnee sensible ici.",
+  "nom": "Mattis DAQUIN",
+  "email": "mattis.daquin@efrei.net",
+  "ecole": "EFREI Paris — Bachelor Ingenierie du numerique (2023-2027)",
+  "niveau_etudes": "Bac+3 en cours (Bachelor)",
+  "recherche": "Alternance Developpeur Full-Stack — 12 mois — debut septembre 2026 — rythme 1 semaine ecole / 2 semaines entreprise",
+  "langages": ["Python", "JavaScript", "Java", "Perl"],
+  "frontend": ["HTML", "CSS", "JavaScript", "React", "Vue.js"],
+  "frameworks": ["Node.js", "React", "Vue.js"],
+  "api_web": ["REST API", "JSON", "Postman", "API Integration"],
+  "bases_de_donnees": ["MySQL", "PostgreSQL", "MongoDB"],
+  "outils": ["Docker", "n8n", "Linux", "Git", "GitHub", "GitLab", "VS Code", "Putty CAC", "Apache"],
+  "cloud": [],
+  "soft_skills": ["Collaboration technique", "Gestion de projet", "Analyse et resolution de problemes", "Autonomie"],
+  "langues": [{"langue": "Anglais", "niveau": "B2"}, {"langue": "Espagnol", "niveau": "B1"}],
+  "experiences": [
+    {"entreprise": "Orange", "poste": "Stage (2 mois) 2026", "techs": ["n8n", "Perl", "JavaScript", "Putty CAC"], "description": "Application web interne de gestion/suivi des incidents ; automatisation de processus avec n8n."},
+    {"entreprise": "HP France (Paris)", "poste": "Stage (2 mois) 2025", "techs": ["HTML", "PHP", "JavaScript", "SQL"], "description": "CWC Inventory — application web d'inventaire, import/export CSV, gestion equipements."},
+    {"entreprise": "ILAC Toronto", "poste": "Echange academique 2026", "techs": [], "description": "Immersion anglophone, renforcement anglais."}
+  ],
+  "projets": [
+    {"nom": "Jeu en ligne multijoueur", "techs": ["Node.js", "REST API", "JSON"], "description": "Backend Node.js, API REST, echanges JSON."},
+    {"nom": "SmartBike", "techs": ["HTML", "CSS"], "description": "Site vitrine responsive."},
+    {"nom": "Streamflix", "techs": ["PHP", "Java", "HTML", "CSS"], "description": "Plateforme de streaming (Challenge Web)."}
+  ],
+  "resume": "Etudiant EFREI en Bachelor Ingenierie du numerique, developpeur Full-Stack (Python/JS/Java, React/Vue, Node.js), experience n8n & automatisation chez Orange. Recherche une alternance de 12 mois a partir de septembre 2026 en Ile-de-France."
+}

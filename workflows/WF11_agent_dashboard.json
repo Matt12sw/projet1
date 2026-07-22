@@ -1,0 +1,169 @@
+{
+  "name": "WF11 — Agent Dashboard",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "28004fff-9aa7-1599-11db-5e380ca69455",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        300
+      ],
+      "notes": "Appele par l'orchestrateur (fin de cycle).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.OSCAR_DB_API_READ || 'http://localhost:5678/webhook/oscar-list' }}",
+        "options": {}
+      },
+      "id": "e4153950-180c-e8c9-43f0-8398615ac529",
+      "name": "Lire toutes les offres (DB)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        300
+      ],
+      "notes": "Charge l'ensemble des offres/candidatures pour calculer les indicateurs.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i=>i.json);\nconst by = s => rows.filter(r => (r.statut||'').toLowerCase().includes(s)).length;\nconst total = rows.length;\nconst candidatures = rows.filter(r => (r.date_candidature)).length;\nconst reponses = rows.filter(r => r.date_reponse).length;\nconst entretiens = by('entretien');\nconst refus = by('refus');\n// plateformes + technos les plus frequentes\nconst count = (arrKey) => { const m={}; rows.forEach(r=>[].concat(r[arrKey]||[]).forEach(t=>{if(t)m[t]=(m[t]||0)+1;})); return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,10); };\nconst stats = {\n  offres_trouvees: total,\n  offres_compatibles: by('compatible'),\n  candidatures_envoyees: candidatures,\n  taux_reponse: candidatures? Math.round(reponses/candidatures*100)+'%':'0%',\n  taux_entretien: candidatures? Math.round(entretiens/candidatures*100)+'%':'0%',\n  taux_refus: candidatures? Math.round(refus/candidatures*100)+'%':'0%',\n  entreprises_contactees: new Set(rows.filter(r=>r.date_candidature).map(r=>r.entreprise)).size,\n  top_plateformes: count('source'),\n  top_technologies: count('technologies'),\n  maj: new Date().toISOString()\n};\nreturn [{ json: stats }];"
+      },
+      "id": "6bca5732-f576-3579-c329-ac537288ec2e",
+      "name": "Calculer indicateurs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        300
+      ],
+      "notes": "Calcule tous les indicateurs OSCAR (offres, compatibles, taux reponse/entretien/refus, top plateformes/technos).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.OSCAR_SHEET_ID }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "Statistiques"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "Indicateur"
+          ]
+        },
+        "options": {}
+      },
+      "id": "4a45114d-3dd6-3850-486a-9df902333c73",
+      "name": "Ecrire onglet 'Statistiques'",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        840,
+        220
+      ],
+      "notes": "Ecrit le tableau de bord dans l'onglet Statistiques.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $json;\nconst html = `<!doctype html><meta charset=utf-8><title>OSCAR Dashboard</title>`+\n  `<h1>Tableau de bord — Recherche alternance</h1>`+\n  `<ul>`+\n  `<li>Offres trouvees: ${s.offres_trouvees}</li>`+\n  `<li>Offres compatibles: ${s.offres_compatibles}</li>`+\n  `<li>Candidatures envoyees: ${s.candidatures_envoyees}</li>`+\n  `<li>Taux de reponse: ${s.taux_reponse}</li>`+\n  `<li>Taux d'entretien: ${s.taux_entretien}</li>`+\n  `<li>Taux de refus: ${s.taux_refus}</li>`+\n  `<li>Entreprises contactees: ${s.entreprises_contactees}</li>`+\n  `</ul><p>MAJ: ${s.maj}</p>`;\nreturn [{ json: { html } }];"
+      },
+      "id": "5b7c1d8d-4d04-1f91-d76c-bf2b1be90009",
+      "name": "Generer dashboard HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        400
+      ],
+      "notes": "Genere une page HTML simple (optionnelle) servie via un noeud Webhook 'Respond'.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF11 — Agent Dashboard\nCalcule et publie les indicateurs : offres trouvees/compatibles, candidatures, taux reponse/entretien/refus, entreprises contactees, top plateformes, top technologies, historique.\n\nSorties : onglet **Statistiques** du Sheet + page HTML optionnelle.",
+        "height": 190,
+        "width": 700,
+        "color": 3
+      },
+      "id": "9100961a-f51b-df2a-b669-04bc822f8ab2",
+      "name": "Doc WF11",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Lire toutes les offres (DB)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire toutes les offres (DB)": {
+      "main": [
+        [
+          {
+            "node": "Calculer indicateurs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculer indicateurs": {
+      "main": [
+        [
+          {
+            "node": "Ecrire onglet 'Statistiques'",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generer dashboard HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

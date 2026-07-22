@@ -1,0 +1,88 @@
+{
+  "name": "WF00 — Config & Variables",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "28004fff-9aa7-1599-11db-5e380ca69455",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "notes": "Point d'entree quand ce sous-workflow est appele par un autre workflow (Execute Workflow).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "config",
+              "type": "object",
+              "value": "={{ {\"profil\": {\"nom\": \"Mattis DAQUIN\", \"email\": \"mattis.daquin@efrei.net\", \"ecole\": \"EFREI Paris\", \"recherche\": \"Alternance Developpeur Full-Stack / Web / Software Engineer\", \"date_debut\": \"2026-09-01\", \"duree_mois\": 12, \"rythme\": \"1 semaine ecole / 2 semaines entreprise\"}, \"recherche\": {\"mots_cles\": [\"alternance developpeur full stack\", \"alternance developpeur web\", \"alternance software engineer\", \"alternance developpeur java\", \"alternance developpeur python\", \"alternance devops\", \"alternance developpeur ia\", \"alternance data\", \"alternance cloud\", \"alternance cybersecurite\"], \"localisations\": [\"Ile-de-France\", \"Paris\", \"75\", \"92\", \"93\", \"94\", \"77\", \"78\", \"91\", \"95\"], \"teletravail_ok\": true, \"contrat\": \"Alternance\", \"score_min_candidature\": 70}, \"sources\": {\"france_travail_api\": true, \"adzuna_api\": true, \"jsearch_rapidapi\": true, \"google_jobs_serpapi\": true, \"linkedin\": false, \"indeed\": false, \"wttj\": false, \"hellowork\": false, \"apec\": false, \"jobteaser\": false, \"sites_carriere\": false}, \"limites\": {\"max_offres_par_source_par_run\": 50, \"delai_relance_jours\": 10, \"backoff_initial_ms\": 2000, \"backoff_max_ms\": 60000}, \"excel\": {\"google_sheet_id\": \"={{ $env.OSCAR_SHEET_ID }}\", \"onglet_offres\": \"Offres\", \"onglet_suivi\": \"Suivi candidatures\", \"onglet_stats\": \"Statistiques\"}, \"notifications\": {\"email_alerte\": \"mattis.daquin@efrei.net\"}} }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "140a7a8d-e11a-3f71-4d2d-8c7bca2c8500",
+      "name": "VARIABLES (source unique)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        520,
+        300
+      ],
+      "notes": "SOURCE UNIQUE DE VERITE pour toutes les variables du systeme. Modifier UNIQUEMENT ici. Les secrets (cles API, mots de passe) ne sont PAS ici : ils sont dans les Credentials n8n et les variables d'environnement ($env). Voir docs/03-credentials.md et docs/08-securite.md.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF00 — Config & Variables\nSous-workflow **appele** par tous les autres via *Execute Workflow*.\n\nIl renvoie l'objet `config` (profil, mots-cles, localisations, sources actives, limites, IDs Sheet...).\n\n**Regle OSCAR** : toutes les variables au meme endroit. Ne jamais coder une valeur en dur ailleurs.\n\n**Secrets** : jamais ici. Utiliser les Credentials n8n + `$env`.",
+        "height": 220,
+        "width": 620,
+        "color": 4
+      },
+      "id": "be34024c-618a-1a38-aa0e-3d7e9528e671",
+      "name": "Doc WF00",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "VARIABLES (source unique)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

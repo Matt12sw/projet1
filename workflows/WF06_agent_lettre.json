@@ -1,0 +1,300 @@
+{
+  "name": "WF06 — Agent Lettre de motivation",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "28004fff-9aa7-1599-11db-5e380ca69455",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        300
+      ],
+      "notes": "Appele par l'orchestrateur.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.OSCAR_DB_API_READ || 'http://localhost:5678/webhook/oscar-list') + '?statut=Compatible' }}",
+        "options": {}
+      },
+      "id": "b3465d9e-8de9-38ea-7aac-a3e7e1fdaf42",
+      "name": "Lire offres 'Compatible'",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        380,
+        300
+      ],
+      "notes": "Charge les offres compatibles sans lettre.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.OSCAR_DB_API_READ_PROFILE || 'http://localhost:5678/webhook/oscar-profile-get' }}",
+        "options": {}
+      },
+      "id": "af4a4d65-070c-32bd-2b3e-fb31207818b6",
+      "name": "Charger profil CV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        300
+      ],
+      "notes": "Profil structure pour personnaliser la lettre.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Offre:\n{{ JSON.stringify($json) }}\n\nProfil:\n{{ JSON.stringify($('Charger profil CV').item.json) }}",
+        "options": {
+          "systemMessage": "={{ $vars.PROMPT_LETTRE }}"
+        }
+      },
+      "id": "a459b74b-83d7-c7f4-b441-640e6a7ec49d",
+      "name": "Agent Lettre (LLM direct)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        800,
+        300
+      ],
+      "notes": "VOIE PAR DEFAUT (fiable, conforme CGU) : la lettre est generee directement par le LLM a partir du CV + offre. Prompt = PROMPT_LETTRE. Personnalisee par entreprise.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "model": "={{ $vars.LLM_MODEL || 'gpt-4o-mini' }}",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "4c84c2c5-7a5a-5eff-3ea3-60ff5f9bd9cf",
+      "name": "LLM (Lettre)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        740,
+        520
+      ],
+      "notes": "Modele de langage. Credential: 'OpenAI OSCAR' (ou remplacer par Anthropic/Ollama). Le modele est pilote par la variable d'env LLM_MODEL.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=oscar-lettre-{{ $json.hash }}",
+        "contextWindowLength": 15
+      },
+      "id": "e943f54d-5e82-1a08-e45b-b45e95d3e9b2",
+      "name": "Memoire Lettre",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1,
+      "position": [
+        920,
+        520
+      ],
+      "notes": "Memoire propre a l'agent (Postgres). Cle de session = =oscar-lettre-{{ $json.hash }}. Chaque agent a ainsi sa memoire isolee et persistante (survit au redemarrage).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $vars.IZIA_AUTOMATION_ENABLED }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "e3fd33ac-adfd-84c9-5be1-31ca223e8064",
+      "name": "Izia disponible ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        100
+      ],
+      "notes": "Izia/MyEFREI : automatisation DESACTIVEE par defaut (auth forte + CGU). Si IZIA_AUTOMATION_ENABLED != true, on passe par le LLM direct. Sinon -> Wait (intervention manuelle).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "id": "bbf84816-7cf1-c3e4-a1a8-2f5a6c49f715",
+      "name": "PAUSE — Lettre Izia manuelle",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1020,
+        100
+      ],
+      "notes": "HUMAN-IN-THE-LOOP : envoie un mail a Mattis, met en pause, attend qu'il colle la lettre Izia via le webhook de reprise. Conforme aux CGU (pas de contournement d'auth/CAPTCHA).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OSCAR_DB_API || 'http://localhost:5678/webhook/oscar-upsert' }}",
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ { offres: [ Object.assign($json, { lettre: $json.output || $json.lettre, statut: 'Lettre generee', horodatage: new Date().toISOString() }) ] } }}",
+        "options": {}
+      },
+      "id": "01e9dc87-436b-a9c8-8d1c-ebbf3c4e5742",
+      "name": "Sauver lettre + statut",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        300
+      ],
+      "notes": "Enregistre la lettre et passe le statut a 'Lettre generee'.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "content": "## WF06 — Agent Lettre de motivation\n**Par defaut** : lettre generee par le LLM (CV + offre) -> conforme, fiable, sans blocage.\n\n**Option Izia/MyEFREI** : desactivee (auth forte + CGU). Si activee, le workflow **s'arrete et demande une action manuelle** (Wait + mail), puis reprend — jamais de contournement de CAPTCHA/auth.\n\nStatut : `Compatible` -> `Lettre generee`.",
+        "height": 210,
+        "width": 700,
+        "color": 3
+      },
+      "id": "5b4bf0f5-139a-fac5-86cc-98edb4cb1cff",
+      "name": "Doc WF06",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Lire offres 'Compatible'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire offres 'Compatible'": {
+      "main": [
+        [
+          {
+            "node": "Charger profil CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Charger profil CV": {
+      "main": [
+        [
+          {
+            "node": "Agent Lettre (LLM direct)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Izia disponible ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Izia disponible ?": {
+      "main": [
+        [
+          {
+            "node": "PAUSE — Lettre Izia manuelle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Agent Lettre (LLM direct)": {
+      "main": [
+        [
+          {
+            "node": "Sauver lettre + statut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PAUSE — Lettre Izia manuelle": {
+      "main": [
+        [
+          {
+            "node": "Sauver lettre + statut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM (Lettre)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent Lettre (LLM direct)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoire Lettre": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agent Lettre (LLM direct)",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "WF99 — Error Handler",
+    "timezone": "Europe/Paris"
+  },
+  "tags": [
+    {
+      "name": "OSCAR-Alternance"
+    }
+  ],
+  "meta": {
+    "templateId": "oscar-alternance"
+  }
+}

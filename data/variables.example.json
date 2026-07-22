@@ -1,0 +1,16 @@
+{
+  "_comment": "Variables NON secretes a definir dans n8n (Settings -> Variables, prefixe $vars) OU gerees par WF00. Les SECRETS ne sont JAMAIS ici : voir .env.example et docs/03-credentials.md.",
+
+  "LLM_MODEL": "gpt-4o-mini",
+  "IZIA_AUTOMATION_ENABLED": "false",
+  "AUTO_APPLY_ENABLED": "false",
+  "NOTIF_EMAIL": "mattis.daquin@efrei.net",
+
+  "PROMPT_ANALYSE_CV": "voir prompts/04_agent_analyse_cv.md",
+  "PROMPT_SCORING": "voir prompts/05_agent_scoring.md",
+  "PROMPT_LETTRE": "voir prompts/06_agent_lettre.md",
+  "PROMPT_SUIVI": "voir prompts/09_agent_suivi.md",
+  "PROMPT_RELANCE": "voir prompts/10_agent_relance.md",
+
+  "_note_config": "Les variables metier (mots-cles, localisations, seuils, sources actives) sont centralisees dans le workflow WF00 — Config & Variables, pas ici."
+}
